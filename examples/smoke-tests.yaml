@@ -1,0 +1,17 @@
+defaults:
+  attempts: 5
+  timeoutMs: 5000
+  retryDelayMs: 1000
+
+tests:
+  - name: Homepage
+    url: /
+    expect:
+      status: 200
+      bodyContains: Homepage fixture
+
+  - name: Custom 404 page
+    url: /.well-known/smoke-test-missing
+    expect:
+      status: 404
+      bodyContains: Custom missing-page fixture
