@@ -1,0 +1,28 @@
+name: smoketester
+description: Run HTTP smoke tests from a YAML file
+
+inputs:
+  config:
+    description: Path to the smoke test YAML file in the calling repository
+    default: smoke-tests.yaml
+  base-url:
+    description: Base URL for relative request paths
+
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version-file: ${{ github.action_path }}/package.json
+    - name: Run HTTP smoke tests
+      shell: bash
+      env:
+        SMOKETESTER_ACTION_PATH: ${{ github.action_path }}
+        SMOKETESTER_CONFIG: ${{ inputs.config }}
+        SMOKETESTER_BASE_URL: ${{ inputs.base-url }}
+      run: |
+        args=()
+        if [[ -n "$SMOKETESTER_BASE_URL" ]]; then
+          args+=(--base-url "$SMOKETESTER_BASE_URL")
+        fi
+        bun "$SMOKETESTER_ACTION_PATH/src/cli.ts" "${args[@]}" -- "$SMOKETESTER_CONFIG"

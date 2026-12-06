@@ -17,19 +17,22 @@ jobs:
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun test
-      - name: Run bunx from a private GitHub archive
-        if: github.event_name == 'push'
+      - name: Start HTTP fixture
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          archive="$(mktemp --suffix=.tgz)"
-          trap 'rm -f -- "$archive"' EXIT
-          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$archive"
-          cd "$RUNNER_TEMP"
-          bunx --package "file:$archive" smoketester --version
+          bun -e '
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: 5000,
+              routes: { "/": new Response("Homepage fixture") },
+              fetch: () => new Response("Custom missing-page fixture", { status: 404 }),
+            });
+          ' > "$RUNNER_TEMP/smoketester-fixture.log" 2>&1 &
+      - name: Test the composite action
+        uses: ./
+        with:
+          config: examples/smoke-tests.yaml
+          base-url: http://127.0.0.1:5000

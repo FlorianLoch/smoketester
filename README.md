@@ -49,10 +49,10 @@ From this checkout, run the CLI directly.
 bun src/cli.ts /path/to/smoke-tests.yaml --base-url http://127.0.0.1:5000
 ```
 
-From a project with SSH read access to the private GitHub repository, use the tagged version directly.
+From another project, use the tagged version directly from GitHub.
 
 ```sh
-bunx --package 'git+ssh://git@github.com/FlorianLoch/smoketester.git#v0.1.0' \
+bunx --package 'git+https://github.com/FlorianLoch/smoketester.git#v0.2.0' \
   smoketester smoke-tests.yaml --base-url http://127.0.0.1:5000
 ```
 
@@ -62,26 +62,20 @@ Exit codes are `0` for success, `1` for a failed check, and `2` for invalid conf
 
 ### GitHub Actions
 
-Install Bun and start your application or test container in the calling workflow.
-Download a pinned revision of this private repository with a fine-grained token or GitHub App installation token that has **Contents: read** on `FlorianLoch/smoketester`.
-The calling workflow's default `GITHUB_TOKEN` is scoped to the calling repository.
-Store the read credential as `SMOKETESTER_READ_TOKEN` or use the output of a GitHub App token step. [GitHub token permissions](https://docs.github.com/en/actions/concepts/security/github_token)
+Check out the calling repository and start its application or fixture container before invoking the composite action.
+The action installs the Bun version from its own `package.json` and runs the CLI from the same Git ref.
 
 ```yaml
 - name: Run HTTP smoke tests
-  shell: bash
-  env:
-    GH_TOKEN: ${{ secrets.SMOKETESTER_READ_TOKEN }}
-    SMOKETESTER_REF: v0.1.0
-  run: |
-    archive="$(mktemp --suffix=.tgz)"
-    trap 'rm -f -- "$archive"' EXIT
-    gh api "repos/FlorianLoch/smoketester/tarball/$SMOKETESTER_REF" > "$archive"
-    bunx --package "file:$archive" smoketester smoke-tests.yaml --base-url http://127.0.0.1:5000
+  uses: FlorianLoch/smoketester@v0.2.0
+  with:
+    config: smoke-tests.yaml
+    base-url: http://127.0.0.1:5000
 ```
 
-Use the port published by your fixture container for `--base-url`.
-This repository's CI tests the private archive install with its own token.
+The `config` input defaults to `smoke-tests.yaml` in the calling repository.
+Set `base-url` to the URL of the running fixture or omit it when every test uses an absolute URL.
+For reproducible runs, pin `uses` to the full release commit SHA and add `# v0.2.0` so Renovate can track updates.
 
 ## Develop
 
