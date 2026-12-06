@@ -49,6 +49,13 @@ From this checkout, run the CLI directly.
 bun src/cli.ts /path/to/smoke-tests.yaml --base-url http://127.0.0.1:5000
 ```
 
+From a project with SSH read access to the private GitHub repository, use the tagged version directly.
+
+```sh
+bunx --package 'git+ssh://git@github.com/FlorianLoch/smoketester.git#v0.1.0' \
+  smoketester smoke-tests.yaml --base-url http://127.0.0.1:5000
+```
+
 The CLI uses `smoke-tests.yaml` from the current directory when no filename is supplied.
 Use `--json` for machine-readable results.
 Exit codes are `0` for success, `1` for a failed check, and `2` for invalid configuration or arguments.
