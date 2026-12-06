@@ -8,8 +8,8 @@ const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   fetch(request) {
-    const path = new URL(request.url).pathname;
-    switch (path) {
+    const url = new URL(request.url);
+    switch (url.pathname) {
       case "/":
         return new Response("Homepage fixture");
       case "/starting":
@@ -17,6 +17,10 @@ const server = Bun.serve({
         return new Response("Ready", { status: startupRequests < 3 ? 503 : 200 });
       case "/old":
         return new Response(null, { status: 301, headers: { Location: "/" } });
+      case "/upgrade":
+        return new Response(null, { status: 308, headers: { Location: url.searchParams.get("to") ?? "https://site.invalid/" } });
+      case "/host":
+        return new Response(request.headers.get("host"));
       case "/method":
         return new Response(null, { status: request.method === "HEAD" ? 204 : 405 });
       default:
@@ -126,4 +130,45 @@ tests:
 `, "--base-url", server.url.href);
   expect(result.exitCode).toBe(2);
   expect(result.stderr).toContain("tests[0].expect has an unknown field: stats");
+});
+
+test("accepts HTTPS redirects only to declared hosts", async () => {
+  const result = await cli(`
+tests:
+  - name: Valid HTTPS redirect
+    url: /upgrade
+    expect:
+      httpsRedirectTo: [site.invalid]
+  - name: Wrong hostname
+    url: /upgrade?to=https://elsewhere.invalid/
+    expect:
+      httpsRedirectTo: [site.invalid]
+  - name: Insecure redirect
+    url: /upgrade?to=http://site.invalid/
+    expect:
+      httpsRedirectTo: [site.invalid]
+`, "--json", "--base-url", server.url.href);
+  expect(result.exitCode).toBe(1);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    passed: 1,
+    failed: 2,
+    tests: [
+      { passed: true },
+      { error: "Expected an HTTPS redirect to site.invalid" },
+      { error: "Expected an HTTPS redirect to site.invalid" },
+    ],
+  });
+});
+
+test("pins the connection to an origin IP while preserving the original Host header", async () => {
+  const host = `site.invalid:${server.port}`;
+  const result = await cli(`
+tests:
+  - name: Original host
+    url: http://${host}/host
+    expect:
+      bodyContains: ${JSON.stringify(host)}
+`, "--origin", "127.0.0.1");
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toContain("1/1 passed");
 });

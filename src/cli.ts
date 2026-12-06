@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { isIP } from "node:net";
 import { parseArgs } from "node:util";
 import { version } from "../package.json";
 import { parseConfig } from "./config";
@@ -10,6 +11,7 @@ Run HTTP smoke tests described in a YAML file.
 
 Options:
   --base-url <url>  Resolve relative request paths against this URL
+  --origin <ip>     Connect to this IP while keeping the URL hostname for HTTP and TLS
   --json            Write machine-readable results to stdout
   --version         Print the installed version
   -h, --help        Show this help
@@ -37,6 +39,7 @@ async function main(args: string[]): Promise<number> {
       allowPositionals: true,
       options: {
         "base-url": { type: "string" },
+        origin: { type: "string" },
         json: { type: "boolean" },
         version: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -53,6 +56,14 @@ async function main(args: string[]): Promise<number> {
     if (positionals.length > 1) {
       throw new Error("Provide one YAML file. See --help for usage.");
     }
+    let origin = values.origin;
+    if (origin !== undefined) {
+      const family = isIP(origin);
+      if (family === 6) origin = `[${origin}]`;
+      if (family === 0 || !URL.canParse(`http://${origin}`)) {
+        throw new Error("--origin must be an IPv4 or IPv6 address");
+      }
+    }
 
     const file = positionals[0] ?? "smoke-tests.yaml";
     let tests;
@@ -64,7 +75,7 @@ async function main(args: string[]): Promise<number> {
 
     const results: SmokeResult[] = [];
     for (const test of tests) {
-      const result = await runSmokeTest(test);
+      const result = await runSmokeTest(test, origin);
       results.push(result);
       if (!values.json) printResult(result);
     }

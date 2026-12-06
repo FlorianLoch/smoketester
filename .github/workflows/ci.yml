@@ -35,4 +35,5 @@ jobs:
         uses: ./
         with:
           config: examples/smoke-tests.yaml
-          base-url: http://127.0.0.1:5000
+          base-url: http://smoketester.invalid:5000
+          origin: 127.0.0.1

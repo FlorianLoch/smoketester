@@ -8,13 +8,29 @@ export type SmokeResult = {
   error?: string;
 };
 
-async function check(test: SmokeTest): Promise<string | undefined> {
+async function check(test: SmokeTest, origin?: string): Promise<string | undefined> {
   const signal = AbortSignal.timeout(test.timeoutMs);
+  const url = new URL(test.url);
+  const options: BunFetchRequestInit = { method: test.method, redirect: "manual", signal };
+  if (origin) {
+    url.hostname = origin;
+    options.headers = { Host: test.url.host };
+    options.tls = { serverName: test.url.hostname, rejectUnauthorized: true };
+    options.proxy = false;
+  }
   try {
-    const response = await fetch(test.url, { method: test.method, redirect: "manual", signal });
+    const response = await fetch(url, options);
     try {
-      if (response.status !== test.status) {
-        return `Expected HTTP ${test.status}, received ${response.status}`;
+      if (!test.statuses.includes(response.status)) {
+        return `Expected HTTP ${test.statuses.join(" or ")}, received ${response.status}`;
+      }
+      if (test.httpsRedirectTo) {
+        const location = response.headers.get("location");
+        const target = location && URL.parse(location, test.url);
+        if (!target || target.protocol !== "https:" || target.username || target.password ||
+            !test.httpsRedirectTo.includes(target.hostname)) {
+          return `Expected an HTTPS redirect to ${test.httpsRedirectTo.join(" or ")}`;
+        }
       }
       for (const [name, value] of test.headers) {
         if (response.headers.get(name) !== value) {
@@ -37,14 +53,14 @@ async function check(test: SmokeTest): Promise<string | undefined> {
   }
 }
 
-export async function runSmokeTest(test: SmokeTest): Promise<SmokeResult> {
+export async function runSmokeTest(test: SmokeTest, origin?: string): Promise<SmokeResult> {
   const started = performance.now();
   let attempts = 1;
-  let error = await check(test);
+  let error = await check(test, origin);
   while (error !== undefined && attempts < test.attempts) {
     await Bun.sleep(test.retryDelayMs);
     attempts += 1;
-    error = await check(test);
+    error = await check(test, origin);
   }
 
   return {

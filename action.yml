@@ -7,6 +7,8 @@ inputs:
     default: smoke-tests.yaml
   base-url:
     description: Base URL for relative request paths
+  origin:
+    description: Connect to this IP while keeping the URL hostname for HTTP and TLS
 
 runs:
   using: composite
@@ -20,9 +22,13 @@ runs:
         SMOKETESTER_ACTION_PATH: ${{ github.action_path }}
         SMOKETESTER_CONFIG: ${{ inputs.config }}
         SMOKETESTER_BASE_URL: ${{ inputs.base-url }}
+        SMOKETESTER_ORIGIN: ${{ inputs.origin }}
       run: |
         args=()
         if [[ -n "$SMOKETESTER_BASE_URL" ]]; then
           args+=(--base-url "$SMOKETESTER_BASE_URL")
+        fi
+        if [[ -n "$SMOKETESTER_ORIGIN" ]]; then
+          args+=(--origin "$SMOKETESTER_ORIGIN")
         fi
         bun "$SMOKETESTER_ACTION_PATH/src/cli.ts" "${args[@]}" -- "$SMOKETESTER_CONFIG"

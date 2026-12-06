@@ -35,9 +35,10 @@ Absolute URLs work directly, for example when testing public domains and aliases
 | --- | --- |
 | `name`, `url` | Required for each check. |
 | `method` | `GET` by default, with `HEAD` also supported. |
-| `expect.status` | `200` by default. Redirect responses are checked directly. |
+| `expect.status` | `200` by default, or any of `301`, `302`, `303`, `307`, and `308` with `expect.httpsRedirectTo`. Redirect responses are checked directly. |
 | `expect.bodyContains` | Optional case-sensitive substring in a GET response. |
 | `expect.headers` | Optional mapping of case-insensitive header names to exact string values. |
+| `expect.httpsRedirectTo` | Optional list of allowed hostnames for an HTTPS redirect destination. |
 | `attempts`, `timeoutMs`, `retryDelayMs` | Default to `1`, `5000`, and `1000`. Set shared values under `defaults` or override them on an individual check. |
 
 ## Run it
@@ -52,11 +53,12 @@ bun src/cli.ts /path/to/smoke-tests.yaml --base-url http://127.0.0.1:5000
 From another project, use the tagged version directly from GitHub.
 
 ```sh
-bunx --package 'git+https://github.com/FlorianLoch/smoketester.git#v0.2.0' \
+bunx --package 'git+https://github.com/FlorianLoch/smoketester.git#v0.3.0' \
   smoketester smoke-tests.yaml --base-url http://127.0.0.1:5000
 ```
 
 The CLI uses `smoke-tests.yaml` from the current directory when no filename is supplied.
+Use `--origin 127.0.0.1` on a proxy host to connect directly to that IP while preserving the URL's port, HTTP Host header, TLS server name, and certificate verification.
 Use `--json` for machine-readable results.
 Exit codes are `0` for success, `1` for a failed check, and `2` for invalid configuration or arguments.
 
@@ -67,7 +69,7 @@ The action installs the Bun version from its own `package.json` and runs the CLI
 
 ```yaml
 - name: Run HTTP smoke tests
-  uses: FlorianLoch/smoketester@v0.2.0
+  uses: FlorianLoch/smoketester@v0.3.0
   with:
     config: smoke-tests.yaml
     base-url: http://127.0.0.1:5000
@@ -75,7 +77,8 @@ The action installs the Bun version from its own `package.json` and runs the CLI
 
 The `config` input defaults to `smoke-tests.yaml` in the calling repository.
 Set `base-url` to the URL of the running fixture or omit it when every test uses an absolute URL.
-For reproducible runs, pin `uses` to the full release commit SHA and add `# v0.2.0` so Renovate can track updates.
+The optional `origin` input behaves like the CLI's `--origin` flag.
+For reproducible runs, pin `uses` to the full release commit SHA and add `# v0.3.0` so Renovate can track updates.
 
 ## Develop
 
