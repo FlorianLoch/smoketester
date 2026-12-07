@@ -10,8 +10,14 @@ export type SmokeTest = Timing & {
   method: "GET" | "HEAD";
   statuses: readonly number[];
   headers: Headers;
+  headersMatch: Map<string, RegExp>;
+  requestHeaders: Headers;
+  secureCookies: string[];
   bodyContains?: string;
+  bodyMatches?: RegExp;
   httpsRedirectTo?: string[];
+  httpsRedirectPath?: string;
+  followHttpsRedirects?: string[];
 };
 
 const timingFields = ["attempts", "timeoutMs", "retryDelayMs"];
@@ -82,6 +88,22 @@ function redirectHosts(value: unknown, path: string): string[] {
   });
 }
 
+function pattern(value: unknown, path: string): RegExp {
+  try {
+    return new RegExp(text(value, path), "is");
+  } catch (error) {
+    throw new Error(`${path} is not a valid regular expression`, { cause: error });
+  }
+}
+
+function headerValues(values: unknown, path: string): Headers {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(mapping(values ?? {}, path))) {
+    headers.set(name, text(value, `${path}.${name}`));
+  }
+  return headers;
+}
+
 export function parseConfig(source: string, base?: string): SmokeTest[] {
   const config = mapping(Bun.YAML.parse(source), "configuration", ["defaults", "tests"]);
   const baseUrl = base === undefined ? undefined : httpUrl(base, "--base-url");
@@ -92,42 +114,64 @@ export function parseConfig(source: string, base?: string): SmokeTest[] {
 
   return config.tests.map((value, index) => {
     const path = `tests[${index}]`;
-    const test = mapping(value, path, ["name", "url", "method", "expect", ...timingFields]);
-    const expect = mapping(test.expect ?? {}, `${path}.expect`, ["status", "headers", "bodyContains", "httpsRedirectTo"]);
+    const test = mapping(value, path, ["name", "url", "method", "expect", "requestHeaders", "followHttpsRedirects", ...timingFields]);
+    const expect = mapping(test.expect ?? {}, `${path}.expect`, [
+      "status", "headers", "headersMatch", "bodyContains", "bodyMatches", "secureCookies",
+      "httpsRedirectTo", "httpsRedirectPath",
+    ]);
     const method = test.method ?? "GET";
     if (method !== "GET" && method !== "HEAD") {
       throw new Error(`${path}.method must be GET or HEAD`);
     }
-    if (method === "HEAD" && expect.bodyContains !== undefined) {
-      throw new Error(`${path}.expect.bodyContains requires GET`);
+    if (method === "HEAD" && (expect.bodyContains !== undefined || expect.bodyMatches !== undefined)) {
+      throw new Error(`${path} body expectations require GET`);
     }
 
-    const headers = new Headers();
-    for (const [name, value] of Object.entries(mapping(expect.headers ?? {}, `${path}.expect.headers`))) {
-      headers.set(name, text(value, `${path}.expect.headers.${name}`));
-    }
     const httpsRedirectTo = expect.httpsRedirectTo === undefined
       ? undefined
       : redirectHosts(expect.httpsRedirectTo, `${path}.expect.httpsRedirectTo`);
+    const httpsRedirectPath = expect.httpsRedirectPath === undefined
+      ? undefined
+      : text(expect.httpsRedirectPath, `${path}.expect.httpsRedirectPath`);
+    if (httpsRedirectPath && (!httpsRedirectTo || !httpsRedirectPath.startsWith("/"))) {
+      throw new Error(`${path}.expect.httpsRedirectPath requires httpsRedirectTo and a path starting with /`);
+    }
+    const followHttpsRedirects = test.followHttpsRedirects === undefined
+      ? undefined
+      : redirectHosts(test.followHttpsRedirects, `${path}.followHttpsRedirects`);
+    if (followHttpsRedirects && httpsRedirectTo) {
+      throw new Error(`${path} must choose between following and checking the redirect response`);
+    }
     const defaultStatuses = httpsRedirectTo ? redirectStatuses : [200];
-    const statuses = expect.status == null
-      ? defaultStatuses
-      : [integer(expect.status, `${path}.expect.status`, 200, 599)];
+    const statusValues = Array.isArray(expect.status) ? expect.status : [expect.status];
+    const statuses = expect.status == null ? defaultStatuses : statusValues.map((status, index) =>
+      integer(status, `${path}.expect.status[${index}]`, 200, 599)
+    );
+    if (statuses.length === 0) throw new Error(`${path}.expect.status must include at least one status`);
     if (httpsRedirectTo && !statuses.every(status => redirectStatuses.includes(status))) {
       throw new Error(`${path}.expect.status must be a redirect status when httpsRedirectTo is set`);
     }
 
+    const secureCookies = expect.secureCookies ?? [];
+    if (!Array.isArray(secureCookies)) throw new Error(`${path}.expect.secureCookies must be a list`);
+    const headerPatterns = Object.entries(mapping(expect.headersMatch ?? {}, `${path}.expect.headersMatch`));
     return {
       ...timing(test, path, defaults),
       name: text(test.name, `${path}.name`),
       url: httpUrl(text(test.url, `${path}.url`), `${path}.url`, baseUrl),
       method,
       statuses,
-      headers,
+      headers: headerValues(expect.headers, `${path}.expect.headers`),
+      requestHeaders: headerValues(test.requestHeaders, `${path}.requestHeaders`),
+      headersMatch: new Map(headerPatterns.map(([name, value]) => [name, pattern(value, `${path}.expect.headersMatch.${name}`)])),
+      secureCookies: secureCookies.map((name, index) => text(name, `${path}.expect.secureCookies[${index}]`)),
       bodyContains: expect.bodyContains === undefined
         ? undefined
         : text(expect.bodyContains, `${path}.expect.bodyContains`),
+      bodyMatches: expect.bodyMatches === undefined ? undefined : pattern(expect.bodyMatches, `${path}.expect.bodyMatches`),
       httpsRedirectTo,
+      httpsRedirectPath,
+      followHttpsRedirects,
     };
   });
 }

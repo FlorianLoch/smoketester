@@ -21,6 +21,15 @@ const server = Bun.serve({
         return new Response(null, { status: 308, headers: { Location: url.searchParams.get("to") ?? "https://site.invalid/" } });
       case "/host":
         return new Response(request.headers.get("host"));
+      case "/protected": {
+        const headers = new Headers({
+          "WWW-Authenticate": 'Basic realm="fixture"',
+          "X-CSRF-Token": "fixture-token",
+        });
+        headers.append("Set-Cookie", "session=one; Secure; HttpOnly");
+        headers.append("Set-Cookie", "csrf=two; HttpOnly; Secure");
+        return new Response("Protected\nFixture", { status: 401, headers });
+      }
       case "/method":
         return new Response(null, { status: request.method === "HEAD" ? 204 : 405 });
       default:
@@ -171,4 +180,41 @@ tests:
 `, "--origin", "127.0.0.1");
   expect(result.exitCode).toBe(0);
   expect(result.stdout).toContain("1/1 passed");
+});
+
+test("matches challenge headers and checks each secure cookie", async () => {
+  const result = await cli(`
+tests:
+  - name: Protected app
+    url: /protected
+    expect:
+      status: [401, 403]
+      headersMatch:
+        WWW-Authenticate: '^Basic '
+        X-CSRF-Token: '\\S+'
+      secureCookies: [session, csrf]
+      bodyMatches: 'protected.*fixture'
+  - name: Missing cookie
+    url: /protected
+    expect:
+      status: 401
+      secureCookies: [missing]
+`, "--json", "--base-url", server.url.href);
+  expect(result.exitCode).toBe(1);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    passed: 1,
+    failed: 1,
+    tests: [{ passed: true }, { error: "Cookie missing must be present, Secure, and HttpOnly" }],
+  });
+});
+
+test("rejects HTTPS redirects that leave the declared hostnames", async () => {
+  const result = await cli(`
+tests:
+  - name: External redirect
+    url: /upgrade?to=https://elsewhere.invalid/
+    followHttpsRedirects: [site.invalid]
+`, "--base-url", server.url.href);
+  expect(result.exitCode).toBe(1);
+  expect(result.stdout).toContain("Redirect left the allowed HTTPS hostnames");
 });

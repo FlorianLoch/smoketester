@@ -35,10 +35,16 @@ Absolute URLs work directly, for example when testing public domains and aliases
 | --- | --- |
 | `name`, `url` | Required for each check. |
 | `method` | `GET` by default, with `HEAD` also supported. |
-| `expect.status` | `200` by default, or any of `301`, `302`, `303`, `307`, and `308` with `expect.httpsRedirectTo`. Redirect responses are checked directly. |
+| `expect.status` | One status or a list of allowed statuses. Defaults to `200`, or any of `301`, `302`, `303`, `307`, and `308` with `expect.httpsRedirectTo`. |
 | `expect.bodyContains` | Optional case-sensitive substring in a GET response. |
+| `expect.bodyMatches` | Optional case-insensitive regular expression for a GET response. A dot can match a newline. |
 | `expect.headers` | Optional mapping of case-insensitive header names to exact string values. |
+| `expect.headersMatch` | Optional mapping of header names to regular expressions. The specified headers must be present. |
+| `expect.secureCookies` | Optional list of cookies that must each be present with `Secure` and `HttpOnly`. |
+| `requestHeaders` | Optional request headers for public or deliberately invalid credentials. Keep real credentials out of configuration committed to Git. |
 | `expect.httpsRedirectTo` | Optional list of allowed hostnames for an HTTPS redirect destination. |
+| `expect.httpsRedirectPath` | Optional expected pathname for that HTTPS redirect destination. |
+| `followHttpsRedirects` | Optional list of allowed HTTPS hostname destinations for following up to five redirects. By default, the first response is checked directly. |
 | `attempts`, `timeoutMs`, `retryDelayMs` | Default to `1`, `5000`, and `1000`. Set shared values under `defaults` or override them on an individual check. |
 
 ## Run it
@@ -53,7 +59,7 @@ bun src/cli.ts /path/to/smoke-tests.yaml --base-url http://127.0.0.1:5000
 From another project, use the tagged version directly from GitHub.
 
 ```sh
-bunx --package 'git+https://github.com/FlorianLoch/smoketester.git#v0.3.0' \
+bunx --package 'git+https://github.com/FlorianLoch/smoketester.git#v0.4.0' \
   smoketester smoke-tests.yaml --base-url http://127.0.0.1:5000
 ```
 
@@ -69,7 +75,7 @@ The action installs the Bun version from its own `package.json` and runs the CLI
 
 ```yaml
 - name: Run HTTP smoke tests
-  uses: FlorianLoch/smoketester@v0.3.0
+  uses: FlorianLoch/smoketester@v0.4.0
   with:
     config: smoke-tests.yaml
     base-url: http://127.0.0.1:5000
@@ -78,7 +84,7 @@ The action installs the Bun version from its own `package.json` and runs the CLI
 The `config` input defaults to `smoke-tests.yaml` in the calling repository.
 Set `base-url` to the URL of the running fixture or omit it when every test uses an absolute URL.
 The optional `origin` input behaves like the CLI's `--origin` flag.
-For reproducible runs, pin `uses` to the full release commit SHA and add `# v0.3.0` so Renovate can track updates.
+For reproducible runs, pin `uses` to the full release commit SHA and add `# v0.4.0` so Renovate can track updates.
 
 ## Develop
 

@@ -8,6 +8,7 @@ import { runSmokeTest, type SmokeResult } from "./probe";
 const help = `Usage: smoketester [smoke-tests.yaml] [options]
 
 Run HTTP smoke tests described in a YAML file.
+Use - as the filename to read the configuration from stdin.
 
 Options:
   --base-url <url>  Resolve relative request paths against this URL
@@ -68,7 +69,8 @@ async function main(args: string[]): Promise<number> {
     const file = positionals[0] ?? "smoke-tests.yaml";
     let tests;
     try {
-      tests = parseConfig(await Bun.file(file).text(), values["base-url"]);
+      const source = file === "-" ? await Bun.stdin.text() : await Bun.file(file).text();
+      tests = parseConfig(source, values["base-url"]);
     } catch (error) {
       throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
     }
